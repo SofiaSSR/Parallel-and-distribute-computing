@@ -106,15 +106,15 @@ public final class OneDimAveragingPhaser {
     public static void runParallelFuzzyBarrier(final int iterations,
             final double[] myNew, final double[] myVal, final int n,
             final int tasks) {
-
-        Phaser[] phs = new Phaser[tasks];
-        for(int i=0;i<phs.length;i++){
+        final int workers = Math.min(tasks, n);
+        Phaser[] phs = new Phaser[workers];
+        for (int i = 0; i < workers; i++) {
             phs[i] = new Phaser(1);
         }
 
-        Thread[] threads = new Thread[tasks];
+        Thread[] threads = new Thread[workers];
 
-        for (int ii = 0; ii < tasks; ii++) {
+        for (int ii = 0; ii < workers; ii++) {
             final int i = ii;
 
             threads[ii] = new Thread(() -> {
@@ -122,22 +122,19 @@ public final class OneDimAveragingPhaser {
                 double[] threadPrivateMyNew = myNew;
 
                 for (int iter = 0; iter < iterations; iter++) {
-                    final int left = i * (n / tasks) + 1;
-                    final int right = (i + 1) * (n / tasks);
+                    final int left = (int) (((long) i * n) / workers) + 1;
+                    final int right = (int) (((long) (i + 1) * n) / workers);
 
                     for (int j = left; j <= right; j++) {
                         threadPrivateMyNew[j] = (threadPrivateMyVal[j - 1]
                                 + threadPrivateMyVal[j + 1]) / 2.0;
                     }
-//                    System.out.println("Arriving task: "+ i);
-                    phs[i].arrive();
-                    if(i-1>=0){
-//                        System.out.println("Arrived task "+ i +" Waiting for "+ (i-1));
-                        phs[i-1].awaitAdvance(1);
+                    final int phase = phs[i].arrive();
+                    if (i > 0) {
+                        phs[i - 1].awaitAdvance(phase);
                     }
-                    if(i+1<tasks){
-//                        System.out.println("Arrived task "+ i +" Waiting for "+ (i+1));
-                        phs[i+1].awaitAdvance(1);
+                    if (i + 1 < workers) {
+                        phs[i + 1].awaitAdvance(phase);
                     }
 
                     double[] temp = threadPrivateMyNew;
@@ -148,7 +145,7 @@ public final class OneDimAveragingPhaser {
             threads[ii].start();
         }
 
-        for (int ii = 0; ii < tasks; ii++) {
+        for (int ii = 0; ii < workers; ii++) {
             try {
                 threads[ii].join();
             } catch (InterruptedException e) {
@@ -156,4 +153,13 @@ public final class OneDimAveragingPhaser {
             }
         }
     }
-}
+}//mvn -f ejercicio_4/pom.xml -Dtest=OneDimAveragingPhaserTest test
+//El menor entre task y n en caso de pocas tareas evita crear exceso como en el fork join
+//phaser--> fasor, crea una barrera par auna cantidad de tareas
+//phs[i] = new Phaser(1);
+//phs[i].arrive(); 
+// Aumenta en uno el número de tareas que han llegado a la barrera.
+//como sólo tenemos un hilo por fasor, el fasor avanza de barrera inmediatamente.
+//phs[i-1] y phs[i+1] son los fasores que controlan las barreras anteriores y posteriores.
+//.awaitAdvance(phase); desbloquea cuando el número de fases es igual
+

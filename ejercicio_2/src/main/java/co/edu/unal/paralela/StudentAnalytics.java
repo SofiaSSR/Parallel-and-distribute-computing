@@ -48,6 +48,7 @@ public final class StudentAnalytics {
     public double averageAgeOfEnrolledStudentsParallelStream(
             final Student[] studentArray) {
         return Arrays.stream(studentArray)
+        
                 .parallel()
                 .filter(Student::checkIsCurrent)
                 .mapToDouble(Student::getAge)

@@ -104,55 +104,73 @@ public final class OneDimAveragingPhaser {
      * @param tasks El número de hilos/tareas para procesar 
      */
     public static void runParallelFuzzyBarrier(final int iterations,
-            final double[] myNew, final double[] myVal, final int n,
-            final int tasks) {
-        final int workers = Math.min(tasks, n);
-        Phaser[] phs = new Phaser[workers];
-        for (int i = 0; i < workers; i++) {
-            phs[i] = new Phaser(1);
-        }
+        final double[] myNew, final double[] myVal, final int n,
+        final int tasks) {
+    final int workers = Math.min(tasks, n);
+    Phaser[] phs = new Phaser[workers];
+    for (int i = 0; i < workers; i++) {
+        phs[i] = new Phaser(1);
+    }
 
-        Thread[] threads = new Thread[workers];
+    Thread[] threads = new Thread[workers];
 
-        for (int ii = 0; ii < workers; ii++) {
-            final int i = ii;
+    for (int ii = 0; ii < workers; ii++) {
+        final int i = ii;
 
-            threads[ii] = new Thread(() -> {
-                double[] threadPrivateMyVal = myVal;
-                double[] threadPrivateMyNew = myNew;
+        threads[ii] = new Thread(() -> {
+            double[] threadPrivateMyVal = myVal;
+            double[] threadPrivateMyNew = myNew;
 
-                for (int iter = 0; iter < iterations; iter++) {
-                    final int left = (int) (((long) i * n) / workers) + 1;
-                    final int right = (int) (((long) (i + 1) * n) / workers);
+            for (int iter = 0; iter < iterations; iter++) {
+                final int left = (int) (((long) i * n) / workers) + 1;
+                final int right = (int) (((long) (i + 1) * n) / workers);
 
-                    for (int j = left; j <= right; j++) {
-                        threadPrivateMyNew[j] = (threadPrivateMyVal[j - 1]
-                                + threadPrivateMyVal[j + 1]) / 2.0;
+                // 1) FRONTERAS: lo que los vecinos necesitan leer.
+                //    Solo calculamos los extremos del bloque.
+                if (left <= right) {
+                    threadPrivateMyNew[left] = (threadPrivateMyVal[left - 1]
+                            + threadPrivateMyVal[left + 1]) / 2.0;
+                    if (right != left) {
+                        threadPrivateMyNew[right] = (threadPrivateMyVal[right - 1]
+                                + threadPrivateMyVal[right + 1]) / 2.0;
                     }
-                    final int phase = phs[i].arrive();
-                    if (i > 0) {
-                        phs[i - 1].awaitAdvance(phase);
-                    }
-                    if (i + 1 < workers) {
-                        phs[i + 1].awaitAdvance(phase);
-                    }
-
-                    double[] temp = threadPrivateMyNew;
-                    threadPrivateMyNew = threadPrivateMyVal;
-                    threadPrivateMyVal = temp;
                 }
-            });
-            threads[ii].start();
-        }
 
-        for (int ii = 0; ii < workers; ii++) {
-            try {
-                threads[ii].join();
-            } catch (InterruptedException e) {
-                e.printStackTrace();
+                // 2) ANUNCIO: las fronteras ya están listas.
+                final int phase = phs[i].arrive();
+
+                // 3) TRABAJO LOCAL: calcular el interior MIENTRAS se espera
+                //    a que los vecinos terminen sus fronteras.
+                for (int j = left + 1; j < right; j++) {
+                    threadPrivateMyNew[j] = (threadPrivateMyVal[j - 1]
+                            + threadPrivateMyVal[j + 1]) / 2.0;
+                }
+
+                // 4) ESPERA: ahora sí, sincronizar con los vecinos.
+                if (i > 0) {
+                    phs[i - 1].awaitAdvance(phase);
+                }
+                if (i + 1 < workers) {
+                    phs[i + 1].awaitAdvance(phase);
+                }
+
+                // 5) SWAP de buffers.
+                double[] temp = threadPrivateMyNew;
+                threadPrivateMyNew = threadPrivateMyVal;
+                threadPrivateMyVal = temp;
             }
+        });
+        threads[ii].start();
+    }
+
+    for (int ii = 0; ii < workers; ii++) {
+        try {
+            threads[ii].join();
+        } catch (InterruptedException e) {
+            e.printStackTrace();
         }
     }
+}
 }//mvn -f ejercicio_4/pom.xml -Dtest=OneDimAveragingPhaserTest test
 //El menor entre task y n en caso de pocas tareas evita crear exceso como en el fork join
 //phaser--> fasor, crea una barrera par auna cantidad de tareas

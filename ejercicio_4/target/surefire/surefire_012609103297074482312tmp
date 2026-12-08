@@ -1,0 +1,6 @@
+#surefire_0
+#Tue Dec 08 14:44:04 UTC 2026
+basedir=/workspaces/Parallel-and-distribute-computing/ejercicio_4
+localRepository=/home/codespace/.m2/repository
+test=OneDimAveragingPhaserTest
+user.dir=/workspaces/Parallel-and-distribute-computing/ejercicio_4
